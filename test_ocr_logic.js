@@ -136,11 +136,17 @@ if (headerRowInfo) {
         rawName = parts.join(" ");
 
         if (rawName.length > 0 && (shareStr !== "" || coolStr !== "")) {
-              let backHit = backStr !== "" ? parseFloat(backStr.match(/(\d+\.?\d*)/)[1]) : 0;
-              let headHit = headStr !== "" ? parseFloat(headStr.match(/(\d+\.?\d*)/)[1]) : 0;
+              const backMatch = backStr !== "" ? backStr.match(/(\d+\.?\d*)/) : null;
+              const headMatch = headStr !== "" ? headStr.match(/(\d+\.?\d*)/) : null;
+              const shareMatch = shareStr !== "" ? shareStr.match(/(\d+\.?\d*)/) : null;
+              const coolMatch = coolStr !== "" ? coolStr.match(/(\d+\.?\d*)/) : null;
+
+              let backHit = backMatch ? parseFloat(backMatch[1]) : 0;
+              let headHit = headMatch ? parseFloat(headMatch[1]) : 0;
+              
               parsedData[rawName] = {
-                realShare: shareStr !== "" ? parseFloat(shareStr.match(/(\d+\.?\d*)/)[1]) : 0,
-                realCooldown: coolStr !== "" ? parseFloat(coolStr.match(/(\d+\.?\d*)/)[1]) : 0,
+                realShare: shareMatch ? parseFloat(shareMatch[1]) : 0,
+                realCooldown: coolMatch ? parseFloat(coolMatch[1]) : 0,
                 backHeadHitRate: backHit > 0 ? backHit : (headHit > 0 ? headHit : 0)
               };
         }
