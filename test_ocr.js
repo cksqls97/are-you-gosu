@@ -52,34 +52,22 @@ function parseOcrLayout(rawText, isDummy) {
 
     // ─────────────────────────────────────────────
     // ALGORITHM 2: Smart leading icon-noise stripping
-    //   Strip leading tokens if:
-    //   (a) Zero Korean characters (e.g., "Nb", "br)", "5 |")
-    //   (b) Exactly 1 Korean char AND the NEXT token has 2+ Korean chars
-    //       (single char = icon misread, e.g., "념" before "크림슨 브레이커")
-    //   Never strip if doing so would leave < headerLen tokens.
     // ─────────────────────────────────────────────
-    while (tokens.length > 1) {
-      const first = tokens[0];
-      const next  = tokens[1];
-      if (/^EX\b/i.test(first)) break;           // "EX - XXX" is a real skill name start
-      const kCount = koreanCount(first);
-      if (kCount >= 2) break;                      // 2+ Korean chars → real name token
-      if (kCount === 1 && koreanCount(next) >= 2) { // single Korean icon char before real name
-        tokens.shift(); continue;
-      }
-      if (kCount === 0) { tokens.shift(); continue; } // pure non-Korean noise
-      break;
+    const isPureNoise = s => !/[가-힣]/.test(s) && !/^EX\b/i.test(s);
+    while (tokens.length > 1 && isPureNoise(tokens[0])) {
+      tokens.shift();
     }
 
     if (tokens.length < Math.max(shareCol, coolCol) + 1) continue;
 
     // ─────────────────────────────────────────────
-    // Name cleanup: strip inline leading ASCII noise from within the name token
-    // (e.g., "5 소닉 임팩트" → "소닉 임팩트")
+    // Name cleanup: strip inline leading ASCII noise
     // ─────────────────────────────────────────────
     let rawName = tokens[0].replace(/[^가-힣a-zA-Z\s\-]/g, ' ').replace(/\s+/g, ' ').trim();
     const np = rawName.split(' ');
-    while (np.length > 0 && !/^[가-힣]/.test(np[0]) && !/^EX\b/i.test(np[0])) np.shift();
+    while (np.length > 1 && !/[가-힣]/.test(np[0]) && !/^EX\b/i.test(np[0])) {
+      np.shift();
+    }
     rawName = np.join(' ').trim();
     if (rawName.length === 0) continue;
 
@@ -128,7 +116,7 @@ const ocrText = `이름                        피해량               초당 �
 
 이 레이저 블레이드                272.85억           8,268.41만             -                 -              92.50%             16.85%           55.02%
 
-br)  He 어셈블리 빔                     188.78억              5,720.62만                  -                       -                   87.50%                 11.66%               72.26%
+br)  He 퀀 텀 어셈블리 빔                     188.78억              5,720.62만                  -                       -                   87.50%                 11.66%               72.26%
 
 5  버스트 블로우                  183.54억           5,562.08만              -                  -               79.47%             11.33%            49.11%
 

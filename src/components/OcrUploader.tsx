@@ -230,40 +230,27 @@ export function OcrUploader({ onParseComplete }: { onParseComplete?: (data: any)
       }
 
       // ── ALGORITHM 2: Smart leading icon-noise stripping ────────────────────
-      // Strip if: (a) no Korean at all, OR
-      //           (b) exactly 1 Korean char AND the next token has 2+ Korean chars
-      //               (icon mislabels like "념" before "크림슨 브레이커")
-      // Never strip EX (it's part of skill names like "EX - 제로 포인트")
-      while (tokens.length > 1) {
-        const first = tokens[0];
-        const next  = tokens[1];
-        if (/^EX\b/i.test(first)) break;                            // real EX skill
-        const kFirst = koreanCount(first);
-        if (kFirst >= 2) break;                                      // 2+ Korean = real name
-        if (kFirst === 1 && koreanCount(next) >= 2) { tokens.shift(); continue; } // single-char icon noise
-        if (kFirst === 0)                            { tokens.shift(); continue; } // pure ASCII noise
-        break;
+      // Strip only if: (a) no Korean at all, OR
+      //               (b) it's a known non-name icon artifact (single punctuation, etc.)
+      const isPureNoise = (s: string) => !/[가-힣]/.test(s) && !/^EX\b/i.test(s);
+      while (tokens.length > 1 && isPureNoise(tokens[0])) {
+        tokens.shift();
       }
 
       if (tokens.length < Math.max(shareCol, coolCol) + 1) continue;
 
       // ── Name cleanup: strip inline prefix noise within the name token ──────
-      // e.g., "5 소닉 임팩트" → "소닉 임팩트"  |  "이 레이저 블레이드" → "레이저 블레이드"
-      // "이" here is the Korean numeral for 2nd rank displayed by the combat meter icon.
+      // Preserve all Korean even if split by spaces (e.g. "퀀 텀 어셈블리 빔")
       let rawName = tokens[0].replace(/[^가-힣a-zA-Z\s\-]/g, ' ').replace(/\s+/g, ' ').trim();
+      
+      // Clean up leading non-Korean noise within the name token, but keep EX
       const np = rawName.split(' ');
-      while (np.length > 1) {  // Only strip when there are more words after
-        const p = np[0];
-        if (/^EX\b/i.test(p)) break;            // "EX" is a real skill name prefix
-        if (!/^[가-힣]/.test(p)) { np.shift(); continue; } // non-Korean prefix → strip
-        // Single Korean syllable at start (rank labels like "이", "삼", "사") → strip
-        if (p.length === 1) { np.shift(); continue; }
-        break;                                   // 2+ syllables = real name start
+      while (np.length > 1 && !/[가-힣]/.test(np[0]) && !/^EX\b/i.test(np[0])) {
+        np.shift();
       }
+      
       // ── Strip trailing lone ASCII letters OCR-mistakenly appended to Korean names ─────
-      // "슬러그 A" → "슬러그"  (OCR reads "샷" as "A" due to font similarity)
-      // Only strip if: trailing word is 1–2 uppercase letters AND the rest of the name has Korean.
-      // Exception: keep as-is if the name is ONLY ASCII (e.g., EX - XXX)
+      // "슬러그 A" → "슬러그" (if rest has Korean)
       const hasKorean = (s: string) => /[가-힣]/.test(s);
       while (np.length > 1 && /^[A-Z]{1,2}$/.test(np[np.length - 1]) && hasKorean(np.slice(0, -1).join(' '))) {
         np.pop();
