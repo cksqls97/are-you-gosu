@@ -21,7 +21,7 @@ export default function RootLayout({
             <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-blue-900/20 blur-[120px]" />
           </div>
           
-          <main className="flex-1 relative z-10 container mx-auto px-4 py-8 md:py-12 max-w-6xl">
+          <main className="flex-1 relative z-10 w-full mx-auto px-4 py-8 md:py-12 max-w-[1600px]">
             {children}
           </main>
           

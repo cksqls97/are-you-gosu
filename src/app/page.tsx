@@ -16,6 +16,7 @@ type SkillRow = {
   realShare: number;
   isBackHead?: boolean;
   backHeadHitRate?: number;
+  nameConfidence?: number; // 0-100: Tesseract per-word confidence for the skill name (100 = certain)
 };
 
 type Preset = {
@@ -143,8 +144,9 @@ export default function Home() {
     let totalWeight = 0;
 
     // Calculate individual weights and sum them for "Potential"
+    // Skills with realShare = 0 (유효지수 0%) are excluded from calculations.
     skills.forEach(skill => {
-      if (skill.dummyCooldown > 0 && skill.dummyShare > 0) {
+      if (skill.dummyCooldown > 0 && skill.dummyShare > 0 && skill.realShare > 0) {
         const cooldownUtilization = skill.realCooldown / skill.dummyCooldown;
         
         // Position Utilization factor (S)
@@ -170,6 +172,55 @@ export default function Home() {
   }, [skills, lopecScore, lumekilDps, backHeadDamageIncrease]);
 
   // --- Handlers ---
+  const handleOcrData = (parsedData: any[]) => {
+    if (!parsedData || parsedData.length === 0) return;
+    
+    setSkills(() => {
+      // OCR 업로드 시마다 기존 시트 전체 초기화
+      let newSkills: typeof skills = [];
+      
+      parsedData.forEach(item => {
+        // 공백 제거 후 이름 비교 (오타/띄어쓰기 방어)
+        const normalizedIncomingName = item.name.replace(/\s+/g, "");
+        if (!normalizedIncomingName) return;
+
+        // 부분 문자열 매칭 허용 (예: "이 레이저 블레이드" -> "레이저블레이드"를 포함하므로 같은 스킬로 간주)
+        const existingIndex = newSkills.findIndex(s => {
+            const normalizedExisting = s.name.replace(/\s+/g, "");
+            return normalizedExisting === normalizedIncomingName || 
+                   normalizedIncomingName.includes(normalizedExisting) || 
+                   normalizedExisting.includes(normalizedIncomingName);
+        });
+        
+        if (existingIndex !== -1) {
+          // 기존 스킬이 있으면 데이터만 덮어씌움 (이름은 기존 사용자가 쓴 깔끔한 이름 유지)
+          if (item.dummyCooldown !== undefined && item.dummyCooldown > 0) newSkills[existingIndex].dummyCooldown = Number(item.dummyCooldown);
+          if (item.dummyShare !== undefined && item.dummyShare > 0) newSkills[existingIndex].dummyShare = Number(item.dummyShare);
+          if (item.realCooldown !== undefined && item.realCooldown > 0) newSkills[existingIndex].realCooldown = Number(item.realCooldown);
+          if (item.realShare !== undefined && item.realShare > 0) newSkills[existingIndex].realShare = Number(item.realShare);
+          
+          if (item.backHeadHitRate !== undefined && Number(item.backHeadHitRate) > 0) {
+            newSkills[existingIndex].isBackHead = true;
+            newSkills[existingIndex].backHeadHitRate = Number(item.backHeadHitRate);
+          }
+        } else {
+          // 없으면 새로 추가됨 (파싱된 원본 이름 그대로)
+          newSkills.push({
+            id: item.id || Date.now().toString() + Math.random().toString(36).substring(2, 9),
+            name: item.name || "", 
+            isBackHead: item.backHeadHitRate !== undefined && Number(item.backHeadHitRate) > 0,
+            backHeadHitRate: item.backHeadHitRate !== undefined ? Number(item.backHeadHitRate) : 0,
+            dummyCooldown: item.dummyCooldown !== undefined ? Number(item.dummyCooldown) : 0,
+            dummyShare: item.dummyShare !== undefined ? Number(item.dummyShare) : 0,
+            realCooldown: item.realCooldown !== undefined ? Number(item.realCooldown) : 0,
+            realShare: item.realShare !== undefined ? Number(item.realShare) : 0,
+          });
+        }
+      });
+      return newSkills;
+    });
+  };
+
   const handleSkillChange = (id: string, field: keyof SkillRow, value: string) => {
     setSkills(skills.map(skill => {
       if (skill.id === id) {
@@ -229,7 +280,7 @@ export default function Home() {
     <div className="min-h-screen relative overflow-hidden bg-slate-950 text-slate-200 selection:bg-purple-500/30">
       
       {/* Header */}
-      <header className="mb-2 max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between">
+      <header className="mb-4 w-full flex flex-col sm:flex-row items-center justify-between">
           <div className="text-center sm:text-left mb-2 sm:mb-0">
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-1 bg-clip-text text-transparent bg-gradient-to-r from-slate-100 via-purple-100 to-slate-300 drop-shadow-sm flex items-center space-x-2">
               <Sparkles className="w-4 h-4 text-purple-400" />
@@ -357,7 +408,7 @@ export default function Home() {
             </h2>
           </div>
           <div className="flex space-x-2">
-            <OcrUploader onParseComplete={(data: any) => console.log('OCR Data:', data)} />
+            <OcrUploader onParseComplete={handleOcrData} />
             <button 
               onClick={addSkill}
               className="px-2.5 py-1 bg-purple-600/80 hover:bg-purple-500 text-white rounded-md text-[10px] md:text-xs font-medium transition-colors shadow-lg shadow-purple-900/20"
@@ -403,6 +454,9 @@ export default function Home() {
                 const theoreticalShare = potential > 0 ? (realWeight / potential) * 100 : 0;
                 const effectiveIndex = theoreticalShare > 0 ? (skill.realShare / theoreticalShare) * 100 : 0;
 
+                // 유효지수 0%인 항목은 계산식과 테이블에서 제외
+                if (effectiveIndex === 0) return null;
+
                 return (
                   <tr key={skill.id} className="hover:bg-slate-800/20 transition-colors">
                     <td className="px-1.5 py-2">
@@ -417,6 +471,19 @@ export default function Home() {
                            }
                          }}
                        />
+                       {skill.nameConfidence !== undefined && (
+                         <div className="flex items-center justify-center gap-1 mt-0.5"
+                              title={`OCR 신뢰도: ${skill.nameConfidence}%`}>
+                           <span className={`inline-block w-1.5 h-1.5 rounded-full ${
+                             skill.nameConfidence >= 80 ? 'bg-emerald-400' :
+                             skill.nameConfidence >= 60 ? 'bg-yellow-400' : 'bg-red-500'
+                           }`} />
+                           <span className={`text-[9px] font-mono ${
+                             skill.nameConfidence >= 80 ? 'text-emerald-500' :
+                             skill.nameConfidence >= 60 ? 'text-yellow-500' : 'text-red-400'
+                           }`}>{skill.nameConfidence}%</span>
+                         </div>
+                       )}
                     </td>
                     <td className="px-1.5 py-2 bg-rose-950/10">
                        <input 
